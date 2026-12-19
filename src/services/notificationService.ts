@@ -110,7 +110,7 @@ export async function scheduleSessionReminder(
 
   if (reminderDate <= now) {
     throw new Error(
-      'This session starts in 30 minutes or less. It is too late to schedule a reminder.'
+      `This session starts in ${REMINDER_MINUTES} minutes or less. It is too late to schedule a reminder.`
     );
   }
 
