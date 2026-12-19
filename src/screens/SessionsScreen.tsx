@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { SessionsStackParamList } from '../navigation/types';
 import {
   FlatList,
   ScrollView,
@@ -16,6 +18,11 @@ import { sessions } from '../data/sessions';
 import { CategoryFilter } from '../types/tutoring';
 import { filterSessions } from '../utils/filterSessions';
 
+type Props = NativeStackScreenProps<
+  SessionsStackParamList,
+  'SessionsList'
+>;
+
 const categories: CategoryFilter[] = [
   'All',
   'Programming',
@@ -25,7 +32,7 @@ const categories: CategoryFilter[] = [
   'Business',
 ];
 
-export default function SessionsScreen() {
+export default function SessionsScreen({ navigation }: Props) {
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState<CategoryFilter>('All');
 
@@ -106,7 +113,14 @@ export default function SessionsScreen() {
         data={filteredSessions}
         keyExtractor={(item) => item.id.toString()}
         renderItem={({ item }) => (
-          <SessionCard session={item} />
+          <SessionCard
+            session={item}
+            onPress={() =>
+              navigation.navigate('SessionDetails', {
+                sessionId: item.id,
+              })
+            }
+          />
         )}
         contentContainerStyle={styles.list}
         showsVerticalScrollIndicator={false}
