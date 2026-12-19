@@ -1,45 +1,94 @@
 import {
-  Alert,
+  ActivityIndicator,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { NativeStackScreenProps } from '@react-navigation/native-stack';
 
-import { SessionsStackParamList } from '../navigation/types';
-import { sessions } from '../data/sessions';
+import { Ionicons } from '@expo/vector-icons';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+
+import { useSession } from '../hooks/useSessions';
+import type { SessionsStackParamList } from '../navigation/types';
 
 type Props = NativeStackScreenProps<
   SessionsStackParamList,
   'SessionDetails'
 >;
 
-export default function SessionDetailsScreen({ route }: Props) {
+export default function SessionDetailsScreen({
+  route,
+  navigation,
+}: Props) {
   const { sessionId } = route.params;
 
-  const session = sessions.find(
-    (item) => item.id === sessionId
-  );
+  const {
+    data: session,
+    isPending,
+    isError,
+    error,
+    refetch,
+  } = useSession(sessionId);
 
-  if (!session) {
+  if (isPending) {
     return (
-      <View style={styles.empty}>
-        <Text>Session not found.</Text>
+      <View style={styles.centerContainer}>
+        <ActivityIndicator
+          size="large"
+          color="#2563EB"
+        />
+
+        <Text style={styles.statusText}>
+          Loading session details...
+        </Text>
       </View>
     );
   }
+
+  if (isError || !session) {
+    return (
+      <View style={styles.centerContainer}>
+        <Ionicons
+          name="cloud-offline-outline"
+          size={56}
+          color="#94A3B8"
+        />
+
+        <Text style={styles.errorTitle}>
+          Unable to load session
+        </Text>
+
+        <Text style={styles.statusText}>
+          {error?.message || 'Session not found.'}
+        </Text>
+
+        <Pressable
+          style={styles.retryButton}
+          onPress={() => {
+            void refetch();
+          }}
+        >
+          <Text style={styles.buttonText}>
+            Try Again
+          </Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  const isFull = session.seats <= 0;
 
   return (
     <ScrollView
       style={styles.container}
       contentContainerStyle={styles.content}
+      showsVerticalScrollIndicator={false}
     >
       <View
         style={[
-          styles.header,
+          styles.headerCard,
           { backgroundColor: session.color },
         ]}
       >
@@ -47,13 +96,21 @@ export default function SessionDetailsScreen({ route }: Props) {
           {session.category}
         </Text>
 
-        <Text style={styles.title}>
+        <Text style={styles.subject}>
           {session.subject}
         </Text>
 
-        <Text style={styles.tutor}>
-          {session.tutor}
-        </Text>
+        <View style={styles.tutorRow}>
+          <Ionicons
+            name="person-circle-outline"
+            size={24}
+            color="#FFFFFF"
+          />
+
+          <Text style={styles.tutor}>
+            {session.tutor}
+          </Text>
+        </View>
       </View>
 
       <View style={styles.card}>
@@ -68,7 +125,7 @@ export default function SessionDetailsScreen({ route }: Props) {
 
       <View style={styles.card}>
         <Text style={styles.sectionTitle}>
-          Session information
+          Session Information
         </Text>
 
         <View style={styles.infoRow}>
@@ -77,6 +134,7 @@ export default function SessionDetailsScreen({ route }: Props) {
             size={24}
             color="#2563EB"
           />
+
           <View style={styles.infoContent}>
             <Text style={styles.label}>Day</Text>
             <Text style={styles.value}>
@@ -91,6 +149,7 @@ export default function SessionDetailsScreen({ route }: Props) {
             size={24}
             color="#2563EB"
           />
+
           <View style={styles.infoContent}>
             <Text style={styles.label}>Time</Text>
             <Text style={styles.value}>
@@ -105,6 +164,7 @@ export default function SessionDetailsScreen({ route }: Props) {
             size={24}
             color="#2563EB"
           />
+
           <View style={styles.infoContent}>
             <Text style={styles.label}>Location</Text>
             <Text style={styles.value}>
@@ -117,26 +177,41 @@ export default function SessionDetailsScreen({ route }: Props) {
           <Ionicons
             name="people-outline"
             size={24}
-            color="#16A34A"
+            color="#2563EB"
           />
+
           <View style={styles.infoContent}>
             <Text style={styles.label}>
-              Available seats
+              Available Seats
             </Text>
-            <Text style={styles.value}>
-              {session.seats} seats
+
+            <Text
+              style={[
+                styles.value,
+                {
+                  color: isFull
+                    ? '#DC2626'
+                    : '#16A34A',
+                },
+              ]}
+            >
+              {session.seats} seats available
             </Text>
           </View>
         </View>
       </View>
 
       <Pressable
-        style={styles.button}
+        disabled={isFull}
+        style={({ pressed }) => [
+          styles.bookButton,
+          isFull && styles.disabledButton,
+          pressed && styles.pressed,
+        ]}
         onPress={() =>
-          Alert.alert(
-            'Booking',
-            'Booking form will be available in Stage 6.'
-          )
+          navigation.navigate('BookingForm', {
+            sessionId: session.id,
+          })
         }
       >
         <Ionicons
@@ -144,8 +219,9 @@ export default function SessionDetailsScreen({ route }: Props) {
           size={22}
           color="#FFFFFF"
         />
+
         <Text style={styles.buttonText}>
-          Book Session
+          {isFull ? 'Session Full' : 'Book Session'}
         </Text>
       </Pressable>
     </ScrollView>
@@ -155,86 +231,141 @@ export default function SessionDetailsScreen({ route }: Props) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: '#F8FAFC',
   },
+
   content: {
-    padding: 16,
+    padding: 20,
     paddingBottom: 32,
+    gap: 16,
   },
-  header: {
-    borderRadius: 16,
+
+  headerCard: {
     padding: 24,
-    marginBottom: 16,
+    borderRadius: 18,
   },
+
   category: {
+    color: '#FFFFFF',
     fontSize: 14,
     fontWeight: '600',
-    color: '#FFFFFF',
     marginBottom: 10,
   },
-  title: {
+
+  subject: {
+    color: '#FFFFFF',
     fontSize: 28,
-    fontWeight: '800',
-    color: '#FFFFFF',
+    fontWeight: 'bold',
   },
+
+  tutorRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 14,
+  },
+
   tutor: {
-    fontSize: 16,
     color: '#FFFFFF',
-    marginTop: 8,
+    fontSize: 16,
+    flex: 1,
   },
+
   card: {
     backgroundColor: '#FFFFFF',
     borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
     padding: 20,
-    marginBottom: 16,
   },
+
   sectionTitle: {
-    fontSize: 19,
-    fontWeight: '700',
+    fontSize: 18,
+    fontWeight: 'bold',
     color: '#0F172A',
     marginBottom: 16,
   },
+
   description: {
     fontSize: 15,
-    color: '#475569',
     lineHeight: 24,
+    color: '#475569',
   },
+
   infoRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 14,
-    marginBottom: 18,
+    marginBottom: 20,
   },
+
   infoContent: {
     flex: 1,
   },
+
   label: {
-    fontSize: 13,
     color: '#64748B',
+    fontSize: 13,
+    marginBottom: 4,
   },
+
   value: {
     fontSize: 16,
     fontWeight: '600',
     color: '#0F172A',
-    marginTop: 4,
   },
-  button: {
+
+  bookButton: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 10,
     backgroundColor: '#2563EB',
     borderRadius: 12,
-    padding: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 10,
+    paddingVertical: 16,
   },
+
+  disabledButton: {
+    backgroundColor: '#94A3B8',
+  },
+
+  pressed: {
+    opacity: 0.8,
+  },
+
   buttonText: {
-    fontSize: 16,
-    fontWeight: '700',
     color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '600',
   },
-  empty: {
+
+  centerContainer: {
     flex: 1,
+    backgroundColor: '#F8FAFC',
     justifyContent: 'center',
     alignItems: 'center',
+    padding: 24,
+  },
+
+  statusText: {
+    color: '#64748B',
+    fontSize: 15,
+    textAlign: 'center',
+    marginTop: 12,
+  },
+
+  errorTitle: {
+    color: '#0F172A',
+    fontSize: 20,
+    fontWeight: 'bold',
+    marginTop: 16,
+  },
+
+  retryButton: {
+    backgroundColor: '#2563EB',
+    paddingHorizontal: 24,
+    paddingVertical: 12,
+    borderRadius: 10,
+    marginTop: 20,
   },
 });
