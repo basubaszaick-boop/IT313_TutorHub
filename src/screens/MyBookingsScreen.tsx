@@ -1,5 +1,6 @@
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   Pressable,
   StyleSheet,
@@ -10,7 +11,11 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
-import { useBookings } from '../hooks/useBookings';
+import {
+  useBookings,
+  useCancelBooking,
+} from '../hooks/useBookings';
+
 import type { BookingWithSession } from '../api/bookings';
 
 export default function MyBookingsScreen() {
@@ -23,120 +28,217 @@ export default function MyBookingsScreen() {
     refetch,
   } = useBookings();
 
+  const cancelMutation = useCancelBooking();
+
+  const handleCancelBooking = (
+    booking: BookingWithSession
+  ) => {
+    if (cancelMutation.isPending) {
+      return;
+    }
+
+    Alert.alert(
+      'Cancel Booking',
+      `Are you sure you want to cancel your ${booking.session.subject} booking? Your reserved seat will become available to other students.`,
+      [
+        {
+          text: 'Keep Booking',
+          style: 'cancel',
+        },
+        {
+          text: 'Yes, Cancel',
+          style: 'destructive',
+          onPress: () => {
+            cancelMutation.mutate(booking.id, {
+              onSuccess: () => {
+                Alert.alert(
+                  'Booking Cancelled',
+                  'Your booking has been cancelled successfully. The reserved seat has been restored.'
+                );
+              },
+
+              onError: (error) => {
+                Alert.alert(
+                  'Cancellation Failed',
+                  error.message ||
+                    'Unable to cancel your booking. Please try again.'
+                );
+              },
+            });
+          },
+        },
+      ]
+    );
+  };
+
   const renderBooking = ({
     item,
   }: {
     item: BookingWithSession;
-  }) => (
-    <View style={styles.bookingCard}>
-      <View style={styles.cardHeader}>
-        <View
-          style={[
-            styles.subjectIcon,
-            { backgroundColor: item.session.color },
-          ]}
-        >
-          <Text style={styles.subjectInitial}>
-            {item.session.subject.charAt(0)}
-          </Text>
-        </View>
+  }) => {
+    const isCancelling =
+      cancelMutation.isPending &&
+      cancelMutation.variables === item.id;
 
-        <View style={styles.subjectContainer}>
-          <Text style={styles.subject}>
-            {item.session.subject}
-          </Text>
-
-          <Text style={styles.tutor}>
-            {item.session.tutor}
-          </Text>
-        </View>
-      </View>
-
-      <View style={styles.divider} />
-
-      <View style={styles.infoRow}>
-        <Ionicons
-          name="calendar-outline"
-          size={20}
-          color="#2563EB"
-        />
-
-        <Text style={styles.infoText}>
-          {item.session.day} · {item.session.start_time}
-          {' - '}
-          {item.session.end_time}
-        </Text>
-      </View>
-
-      <View style={styles.infoRow}>
-        <Ionicons
-          name="location-outline"
-          size={20}
-          color="#2563EB"
-        />
-
-        <Text style={styles.infoText}>
-          {item.session.room}
-        </Text>
-      </View>
-
-      <View style={styles.infoRow}>
-        <Ionicons
-          name="id-card-outline"
-          size={20}
-          color="#2563EB"
-        />
-
-        <Text style={styles.infoText}>
-          Student ID: {item.student_id}
-        </Text>
-      </View>
-
-      <View style={styles.topicContainer}>
-        <Text style={styles.topicLabel}>
-          Requested Topic
-        </Text>
-
-        <Text style={styles.topicText}>
-          {item.topic}
-        </Text>
-      </View>
-
-      <View style={styles.statusRow}>
-        <View style={styles.bookedBadge}>
-          <Ionicons
-            name="checkmark-circle"
-            size={16}
-            color="#15803D"
-          />
-
-          <Text style={styles.bookedText}>
-            Booked
-          </Text>
-        </View>
-
-        <View
-          style={[
-            styles.checkInBadge,
-            item.checked_in &&
-              styles.checkedInBadge,
-          ]}
-        >
-          <Text
+    return (
+      <View style={styles.bookingCard}>
+        <View style={styles.cardHeader}>
+          <View
             style={[
-              styles.checkInText,
-              item.checked_in &&
-                styles.checkedInText,
+              styles.subjectIcon,
+              { backgroundColor: item.session.color },
             ]}
           >
-            {item.checked_in
-              ? 'Checked In'
-              : 'Not Checked In'}
+            <Text style={styles.subjectInitial}>
+              {item.session.subject.charAt(0)}
+            </Text>
+          </View>
+
+          <View style={styles.subjectContainer}>
+            <Text style={styles.subject}>
+              {item.session.subject}
+            </Text>
+
+            <Text style={styles.tutor}>
+              {item.session.tutor}
+            </Text>
+          </View>
+        </View>
+
+        <View style={styles.divider} />
+
+        <View style={styles.infoRow}>
+          <Ionicons
+            name="calendar-outline"
+            size={20}
+            color="#2563EB"
+          />
+
+          <Text style={styles.infoText}>
+            {item.session.day} · {item.session.start_time}
+            {' - '}
+            {item.session.end_time}
           </Text>
         </View>
+
+        <View style={styles.infoRow}>
+          <Ionicons
+            name="location-outline"
+            size={20}
+            color="#2563EB"
+          />
+
+          <Text style={styles.infoText}>
+            {item.session.room}
+          </Text>
+        </View>
+
+        <View style={styles.infoRow}>
+          <Ionicons
+            name="id-card-outline"
+            size={20}
+            color="#2563EB"
+          />
+
+          <Text style={styles.infoText}>
+            Student ID: {item.student_id}
+          </Text>
+        </View>
+
+        <View style={styles.topicContainer}>
+          <Text style={styles.topicLabel}>
+            Requested Topic
+          </Text>
+
+          <Text style={styles.topicText}>
+            {item.topic}
+          </Text>
+        </View>
+
+        <View style={styles.statusRow}>
+          <View style={styles.bookedBadge}>
+            <Ionicons
+              name="checkmark-circle"
+              size={16}
+              color="#15803D"
+            />
+
+            <Text style={styles.bookedText}>
+              Booked
+            </Text>
+          </View>
+
+          <View
+            style={[
+              styles.checkInBadge,
+              item.checked_in &&
+                styles.checkedInBadge,
+            ]}
+          >
+            <Text
+              style={[
+                styles.checkInText,
+                item.checked_in &&
+                  styles.checkedInText,
+              ]}
+            >
+              {item.checked_in
+                ? 'Checked In'
+                : 'Not Checked In'}
+            </Text>
+          </View>
+        </View>
+
+        {!item.checked_in && (
+          <Pressable
+            disabled={cancelMutation.isPending}
+            style={({ pressed }) => [
+              styles.cancelButton,
+              cancelMutation.isPending &&
+                styles.disabledButton,
+              pressed && styles.pressed,
+            ]}
+            onPress={() =>
+              handleCancelBooking(item)
+            }
+          >
+            {isCancelling ? (
+              <ActivityIndicator
+                size="small"
+                color="#DC2626"
+              />
+            ) : (
+              <Ionicons
+                name="trash-outline"
+                size={20}
+                color="#DC2626"
+              />
+            )}
+
+            <Text style={styles.cancelButtonText}>
+              {isCancelling
+                ? 'Cancelling...'
+                : 'Cancel Booking'}
+            </Text>
+          </Pressable>
+        )}
+
+        {item.checked_in && (
+          <View style={styles.completedNotice}>
+            <Ionicons
+              name="information-circle-outline"
+              size={18}
+              color="#15803D"
+            />
+
+            <Text style={styles.completedNoticeText}>
+              Checked-in bookings cannot be cancelled.
+            </Text>
+          </View>
+        )}
       </View>
-    </View>
-  );
+    );
+  };
 
   return (
     <SafeAreaView
@@ -417,6 +519,49 @@ const styles = StyleSheet.create({
   },
 
   checkedInText: {
+    color: '#15803D',
+  },
+
+  cancelButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    borderWidth: 1,
+    borderColor: '#FCA5A5',
+    backgroundColor: '#FEF2F2',
+    borderRadius: 10,
+    paddingVertical: 12,
+    marginTop: 18,
+  },
+
+  cancelButtonText: {
+    color: '#DC2626',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+
+  disabledButton: {
+    opacity: 0.5,
+  },
+
+  pressed: {
+    opacity: 0.7,
+  },
+
+  completedNotice: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#F0FDF4',
+    padding: 12,
+    borderRadius: 10,
+    marginTop: 16,
+  },
+
+  completedNoticeText: {
+    flex: 1,
+    fontSize: 12,
     color: '#15803D',
   },
 
