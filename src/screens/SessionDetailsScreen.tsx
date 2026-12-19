@@ -1,5 +1,7 @@
 import {
   ActivityIndicator,
+  Alert,
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -7,12 +9,17 @@ import {
   View,
 } from 'react-native';
 
+import MapView, { Marker } from 'react-native-maps';
+
 import { Ionicons } from '@expo/vector-icons';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 
 import { useSession } from '../hooks/useSessions';
 import { useBookings } from '../hooks/useBookings';
+
 import type { SessionsStackParamList } from '../navigation/types';
+
+import { CHECK_IN_RADIUS_METERS } from '../utils/distance';
 
 type Props = NativeStackScreenProps<
   SessionsStackParamList,
@@ -98,12 +105,48 @@ export default function SessionDetailsScreen({
     isBookingsPending ||
     isBookingsError;
 
+  const hasValidLocation =
+    Number.isFinite(session.lat) &&
+    Number.isFinite(session.lng) &&
+    session.lat >= -90 &&
+    session.lat <= 90 &&
+    session.lng >= -180 &&
+    session.lng <= 180;
+
+  const handleOpenMap = async () => {
+    if (!hasValidLocation) {
+      Alert.alert(
+        'Location Unavailable',
+        'This session does not have valid location coordinates.'
+      );
+
+      return;
+    }
+
+    const coordinates =
+      `${session.lat},${session.lng}`;
+
+    const url =
+      `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(coordinates)}`;
+
+    try {
+      await Linking.openURL(url);
+    } catch {
+      Alert.alert(
+        'Unable to Open Map',
+        'Please make sure Google Maps or a web browser is available on your device.'
+      );
+    }
+  };
+
   return (
     <ScrollView
       style={styles.container}
       contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}
     >
+      {/* SESSION HEADER */}
+
       <View
         style={[
           styles.headerCard,
@@ -147,6 +190,8 @@ export default function SessionDetailsScreen({
         </View>
       </View>
 
+      {/* SESSION DESCRIPTION */}
+
       <View style={styles.card}>
         <Text style={styles.sectionTitle}>
           About this session
@@ -156,6 +201,8 @@ export default function SessionDetailsScreen({
           {session.description}
         </Text>
       </View>
+
+      {/* SESSION INFORMATION */}
 
       <View style={styles.card}>
         <Text style={styles.sectionTitle}>
@@ -170,7 +217,9 @@ export default function SessionDetailsScreen({
           />
 
           <View style={styles.infoContent}>
-            <Text style={styles.label}>Day</Text>
+            <Text style={styles.label}>
+              Day
+            </Text>
 
             <Text style={styles.value}>
               {session.day}
@@ -186,7 +235,9 @@ export default function SessionDetailsScreen({
           />
 
           <View style={styles.infoContent}>
-            <Text style={styles.label}>Time</Text>
+            <Text style={styles.label}>
+              Time
+            </Text>
 
             <Text style={styles.value}>
               {session.start_time} - {session.end_time}
@@ -240,6 +291,129 @@ export default function SessionDetailsScreen({
         </View>
       </View>
 
+      {/* SESSION LOCATION MAP */}
+
+      <View style={styles.card}>
+        <Text style={styles.sectionTitle}>
+          Session Location
+        </Text>
+
+        <View style={styles.mapLocationRow}>
+          <Ionicons
+            name="location"
+            size={22}
+            color="#2563EB"
+          />
+
+          <View style={styles.infoContent}>
+            <Text style={styles.mapRoom}>
+              {session.room}
+            </Text>
+
+            <Text style={styles.mapDescription}>
+              Tutoring session venue
+            </Text>
+          </View>
+        </View>
+
+        {hasValidLocation ? (
+          <>
+            <View style={styles.mapContainer}>
+              <MapView
+                key={`${session.id}-${session.lat}-${session.lng}`}
+                style={styles.map}
+                initialRegion={{
+                  latitude: session.lat,
+                  longitude: session.lng,
+                  latitudeDelta: 0.005,
+                  longitudeDelta: 0.005,
+                }}
+                scrollEnabled={false}
+                zoomEnabled={true}
+                rotateEnabled={false}
+                pitchEnabled={false}
+                showsCompass={false}
+                showsMyLocationButton={false}
+                toolbarEnabled={false}
+              >
+                <Marker
+                  coordinate={{
+                    latitude: session.lat,
+                    longitude: session.lng,
+                  }}
+                  title={session.room}
+                  description={session.subject}
+                  pinColor="#2563EB"
+                />
+              </MapView>
+            </View>
+
+            <Pressable
+              accessibilityRole="button"
+              style={({ pressed }) => [
+                styles.mapButton,
+                pressed && styles.pressed,
+              ]}
+              onPress={() => {
+                void handleOpenMap();
+              }}
+            >
+              <Ionicons
+                name="map-outline"
+                size={20}
+                color="#2563EB"
+              />
+
+              <Text style={styles.mapButtonText}>
+                Open in Google Maps
+              </Text>
+
+              <Ionicons
+                name="open-outline"
+                size={18}
+                color="#2563EB"
+              />
+            </Pressable>
+          </>
+        ) : (
+          <View style={styles.mapUnavailable}>
+            <Ionicons
+              name="location-outline"
+              size={36}
+              color="#94A3B8"
+            />
+
+            <Text style={styles.mapUnavailableText}>
+              Location map is unavailable.
+            </Text>
+          </View>
+        )}
+
+        {/* GPS CHECK-IN INFORMATION */}
+
+        <View style={styles.locationNotice}>
+          <Ionicons
+            name="information-circle-outline"
+            size={22}
+            color="#2563EB"
+          />
+
+          <View style={styles.noticeContent}>
+            <Text style={styles.locationNoticeTitle}>
+              GPS Check-In
+            </Text>
+
+            <Text style={styles.locationNoticeText}>
+              You must be within {CHECK_IN_RADIUS_METERS}{' '}
+              meters of the tutoring room to
+              successfully check in.
+            </Text>
+          </View>
+        </View>
+      </View>
+
+      {/* BOOKED SESSION NOTICE */}
+
       {isBooked && (
         <View style={styles.bookedNotice}>
           <Ionicons
@@ -261,6 +435,8 @@ export default function SessionDetailsScreen({
         </View>
       )}
 
+      {/* BOOKING STATUS ERROR */}
+
       {isBookingsError && (
         <View style={styles.warningBox}>
           <Text style={styles.warningText}>
@@ -280,6 +456,8 @@ export default function SessionDetailsScreen({
           </Pressable>
         </View>
       )}
+
+      {/* BOOK SESSION BUTTON */}
 
       <Pressable
         disabled={isBookingDisabled}
@@ -451,6 +629,98 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600',
     color: '#0F172A',
+  },
+
+  mapLocationRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginBottom: 16,
+  },
+
+  mapRoom: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#0F172A',
+  },
+
+  mapDescription: {
+    fontSize: 13,
+    color: '#64748B',
+    marginTop: 4,
+  },
+
+  mapContainer: {
+    height: 220,
+    borderRadius: 12,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    backgroundColor: '#F1F5F9',
+  },
+
+  map: {
+    width: '100%',
+    height: '100%',
+  },
+
+  mapButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#93C5FD',
+    borderRadius: 10,
+    paddingVertical: 13,
+    paddingHorizontal: 10,
+    marginTop: 14,
+  },
+
+  mapButtonText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#2563EB',
+    flexShrink: 1,
+  },
+
+  mapUnavailable: {
+    height: 180,
+    borderRadius: 12,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+  },
+
+  mapUnavailableText: {
+    fontSize: 14,
+    color: '#64748B',
+    textAlign: 'center',
+  },
+
+  locationNotice: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    backgroundColor: '#EFF6FF',
+    borderRadius: 10,
+    padding: 12,
+    marginTop: 16,
+  },
+
+  locationNoticeTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#1D4ED8',
+    marginBottom: 4,
+  },
+
+  locationNoticeText: {
+    fontSize: 12,
+    lineHeight: 19,
+    color: '#1E40AF',
   },
 
   bookButton: {
