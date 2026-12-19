@@ -11,6 +11,7 @@ import { Ionicons } from '@expo/vector-icons';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 
 import { useSession } from '../hooks/useSessions';
+import { useBookings } from '../hooks/useBookings';
 import type { SessionsStackParamList } from '../navigation/types';
 
 type Props = NativeStackScreenProps<
@@ -31,6 +32,17 @@ export default function SessionDetailsScreen({
     error,
     refetch,
   } = useSession(sessionId);
+
+  const {
+    data: bookings = [],
+    isPending: isBookingsPending,
+    isError: isBookingsError,
+    refetch: refetchBookings,
+  } = useBookings();
+
+  const isBooked = bookings.some(
+    (booking) => booking.session_id === sessionId
+  );
 
   if (isPending) {
     return (
@@ -80,6 +92,12 @@ export default function SessionDetailsScreen({
 
   const isFull = session.seats <= 0;
 
+  const isBookingDisabled =
+    isBooked ||
+    isFull ||
+    isBookingsPending ||
+    isBookingsError;
+
   return (
     <ScrollView
       style={styles.container}
@@ -92,9 +110,25 @@ export default function SessionDetailsScreen({
           { backgroundColor: session.color },
         ]}
       >
-        <Text style={styles.category}>
-          {session.category}
-        </Text>
+        <View style={styles.headerTop}>
+          <Text style={styles.category}>
+            {session.category}
+          </Text>
+
+          {isBooked && (
+            <View style={styles.headerBookedBadge}>
+              <Ionicons
+                name="checkmark-circle"
+                size={16}
+                color="#15803D"
+              />
+
+              <Text style={styles.headerBookedText}>
+                Booked
+              </Text>
+            </View>
+          )}
+        </View>
 
         <Text style={styles.subject}>
           {session.subject}
@@ -137,6 +171,7 @@ export default function SessionDetailsScreen({
 
           <View style={styles.infoContent}>
             <Text style={styles.label}>Day</Text>
+
             <Text style={styles.value}>
               {session.day}
             </Text>
@@ -152,6 +187,7 @@ export default function SessionDetailsScreen({
 
           <View style={styles.infoContent}>
             <Text style={styles.label}>Time</Text>
+
             <Text style={styles.value}>
               {session.start_time} - {session.end_time}
             </Text>
@@ -166,7 +202,10 @@ export default function SessionDetailsScreen({
           />
 
           <View style={styles.infoContent}>
-            <Text style={styles.label}>Location</Text>
+            <Text style={styles.label}>
+              Location
+            </Text>
+
             <Text style={styles.value}>
               {session.room}
             </Text>
@@ -201,27 +240,102 @@ export default function SessionDetailsScreen({
         </View>
       </View>
 
+      {isBooked && (
+        <View style={styles.bookedNotice}>
+          <Ionicons
+            name="checkmark-circle"
+            size={26}
+            color="#15803D"
+          />
+
+          <View style={styles.noticeContent}>
+            <Text style={styles.noticeTitle}>
+              You have booked this session
+            </Text>
+
+            <Text style={styles.noticeText}>
+              You can view and manage your booking
+              in the My Bookings tab.
+            </Text>
+          </View>
+        </View>
+      )}
+
+      {isBookingsError && (
+        <View style={styles.warningBox}>
+          <Text style={styles.warningText}>
+            Unable to verify your booking status.
+            Please try again.
+          </Text>
+
+          <Pressable
+            style={styles.warningRetry}
+            onPress={() => {
+              void refetchBookings();
+            }}
+          >
+            <Text style={styles.warningRetryText}>
+              Try Again
+            </Text>
+          </Pressable>
+        </View>
+      )}
+
       <Pressable
-        disabled={isFull}
+        disabled={isBookingDisabled}
+        accessibilityRole="button"
+        accessibilityState={{
+          disabled: isBookingDisabled,
+        }}
         style={({ pressed }) => [
           styles.bookButton,
-          isFull && styles.disabledButton,
+          isBookingDisabled &&
+            styles.disabledButton,
+          isBooked && styles.alreadyBookedButton,
           pressed && styles.pressed,
         ]}
-        onPress={() =>
-          navigation.navigate('BookingForm', {
-            sessionId: session.id,
-          })
-        }
+        onPress={() => {
+          if (!isBookingDisabled) {
+            navigation.navigate('BookingForm', {
+              sessionId: session.id,
+            });
+          }
+        }}
       >
-        <Ionicons
-          name="calendar-outline"
-          size={22}
-          color="#FFFFFF"
-        />
+        {isBookingsPending ? (
+          <ActivityIndicator
+            size="small"
+            color="#FFFFFF"
+          />
+        ) : (
+          <Ionicons
+            name={
+              isBooked
+                ? 'checkmark-circle'
+                : 'calendar-outline'
+            }
+            size={22}
+            color={
+              isBooked ? '#15803D' : '#FFFFFF'
+            }
+          />
+        )}
 
-        <Text style={styles.buttonText}>
-          {isFull ? 'Session Full' : 'Book Session'}
+        <Text
+          style={[
+            styles.buttonText,
+            isBooked && styles.alreadyBookedText,
+          ]}
+        >
+          {isBooked
+            ? 'Already Booked'
+            : isBookingsPending
+              ? 'Checking Booking Status...'
+              : isBookingsError
+                ? 'Booking Status Unavailable'
+                : isFull
+                  ? 'Session Full'
+                  : 'Book Session'}
         </Text>
       </Pressable>
     </ScrollView>
@@ -245,11 +359,35 @@ const styles = StyleSheet.create({
     borderRadius: 18,
   },
 
+  headerTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 10,
+  },
+
   category: {
     color: '#FFFFFF',
     fontSize: 14,
     fontWeight: '600',
-    marginBottom: 10,
+  },
+
+  headerBookedBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#DCFCE7',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 20,
+  },
+
+  headerBookedText: {
+    color: '#15803D',
+    fontSize: 12,
+    fontWeight: '700',
   },
 
   subject: {
@@ -323,10 +461,73 @@ const styles = StyleSheet.create({
     backgroundColor: '#2563EB',
     borderRadius: 12,
     paddingVertical: 16,
+    paddingHorizontal: 12,
   },
 
   disabledButton: {
     backgroundColor: '#94A3B8',
+  },
+
+  alreadyBookedButton: {
+    backgroundColor: '#DCFCE7',
+    borderWidth: 1,
+    borderColor: '#BBF7D0',
+  },
+
+  alreadyBookedText: {
+    color: '#15803D',
+  },
+
+  bookedNotice: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+    backgroundColor: '#F0FDF4',
+    borderWidth: 1,
+    borderColor: '#BBF7D0',
+    borderRadius: 12,
+    padding: 16,
+  },
+
+  noticeContent: {
+    flex: 1,
+  },
+
+  noticeTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#15803D',
+    marginBottom: 5,
+  },
+
+  noticeText: {
+    fontSize: 13,
+    color: '#166534',
+    lineHeight: 20,
+  },
+
+  warningBox: {
+    backgroundColor: '#FEF3C7',
+    borderRadius: 12,
+    padding: 16,
+  },
+
+  warningText: {
+    fontSize: 14,
+    color: '#92400E',
+    lineHeight: 20,
+  },
+
+  warningRetry: {
+    alignSelf: 'flex-start',
+    marginTop: 10,
+    paddingVertical: 6,
+  },
+
+  warningRetryText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#92400E',
   },
 
   pressed: {
@@ -337,6 +538,8 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 16,
     fontWeight: '600',
+    textAlign: 'center',
+    flexShrink: 1,
   },
 
   centerContainer: {
