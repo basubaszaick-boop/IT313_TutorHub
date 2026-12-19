@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useMemo } from 'react';
+
 import {
   ActivityIndicator,
   FlatList,
@@ -12,12 +13,18 @@ import {
 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 
 import SessionCard from '../components/SessionCard';
+
 import { useSessions } from '../hooks/useSessions';
 import { useBookings } from '../hooks/useBookings';
+
+import { useFilterStore } from '../store/useFilterStore';
+
 import { filterSessions } from '../utils/filterSessions';
+
 import type { CategoryFilter } from '../types/tutoring';
 import type { SessionsStackParamList } from '../navigation/types';
 
@@ -35,10 +42,32 @@ const categories: CategoryFilter[] = [
   'Business',
 ];
 
-export default function SessionsScreen({ navigation }: Props) {
-  const [search, setSearch] = useState('');
-  const [category, setCategory] =
-    useState<CategoryFilter>('All');
+export default function SessionsScreen({
+  navigation,
+}: Props) {
+  // Persistent Zustand filter state
+
+  const search = useFilterStore(
+    (state) => state.search
+  );
+
+  const category = useFilterStore(
+    (state) => state.category
+  );
+
+  const setSearch = useFilterStore(
+    (state) => state.setSearch
+  );
+
+  const setCategory = useFilterStore(
+    (state) => state.setCategory
+  );
+
+  const resetFilters = useFilterStore(
+    (state) => state.resetFilters
+  );
+
+  // Supabase sessions
 
   const {
     data: sessions = [],
@@ -49,6 +78,8 @@ export default function SessionsScreen({ navigation }: Props) {
     refetch,
   } = useSessions();
 
+  // Student bookings
+
   const {
     data: bookings = [],
     isPending: isBookingsPending,
@@ -57,14 +88,28 @@ export default function SessionsScreen({ navigation }: Props) {
     refetch: refetchBookings,
   } = useBookings();
 
-  const bookedSessionIds = new Set(
-    bookings.map((booking) => booking.session_id)
+  // Memoized booked session IDs
+
+  const bookedSessionIds = useMemo(
+    () =>
+      new Set(
+        bookings.map(
+          (booking) => booking.session_id
+        )
+      ),
+    [bookings]
   );
 
-  const filteredSessions = filterSessions(
-    sessions,
-    search,
-    category
+  // Memoized search and category filtering
+
+  const filteredSessions = useMemo(
+    () =>
+      filterSessions(
+        sessions,
+        search,
+        category
+      ),
+    [sessions, search, category]
   );
 
   const refreshAll = async () => {
@@ -75,14 +120,23 @@ export default function SessionsScreen({ navigation }: Props) {
   };
 
   return (
-    <SafeAreaView style={styles.container} edges={['top']}>
+    <SafeAreaView
+      style={styles.container}
+      edges={['top']}
+    >
+      {/* HEADER */}
+
       <View style={styles.header}>
-        <Text style={styles.title}>TutorHub</Text>
+        <Text style={styles.title}>
+          TutorHub
+        </Text>
 
         <Text style={styles.subtitle}>
           Find and book a tutoring session
         </Text>
       </View>
+
+      {/* SEARCH BAR */}
 
       <View style={styles.searchContainer}>
         <Ionicons
@@ -101,7 +155,11 @@ export default function SessionsScreen({ navigation }: Props) {
         />
 
         {search.length > 0 && (
-          <Pressable onPress={() => setSearch('')}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Clear search"
+            onPress={() => setSearch('')}
+          >
             <Ionicons
               name="close-circle"
               size={22}
@@ -111,25 +169,35 @@ export default function SessionsScreen({ navigation }: Props) {
         )}
       </View>
 
+      {/* CATEGORY FILTERS */}
+
       <View style={styles.filterContainer}>
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.categoryList}
+          contentContainerStyle={
+            styles.categoryList
+          }
         >
           {categories.map((item) => (
             <Pressable
               key={item}
+              accessibilityRole="button"
+              accessibilityState={{
+                selected: category === item,
+              }}
               onPress={() => setCategory(item)}
               style={[
                 styles.categoryChip,
-                category === item && styles.activeChip,
+                category === item &&
+                  styles.activeChip,
               ]}
             >
               <Text
                 style={[
                   styles.categoryText,
-                  category === item && styles.activeText,
+                  category === item &&
+                    styles.activeText,
                 ]}
               >
                 {item}
@@ -138,6 +206,8 @@ export default function SessionsScreen({ navigation }: Props) {
           ))}
         </ScrollView>
       </View>
+
+      {/* LOADING STATE */}
 
       {isPending ? (
         <View style={styles.centerContainer}>
@@ -151,6 +221,8 @@ export default function SessionsScreen({ navigation }: Props) {
           </Text>
         </View>
       ) : isError && sessions.length === 0 ? (
+        /* ERROR STATE */
+
         <View style={styles.centerContainer}>
           <Ionicons
             name="cloud-offline-outline"
@@ -163,7 +235,8 @@ export default function SessionsScreen({ navigation }: Props) {
           </Text>
 
           <Text style={styles.statusText}>
-            {error?.message || 'Please check your connection.'}
+            {error?.message ||
+              'Please check your connection.'}
           </Text>
 
           <Pressable
@@ -179,12 +252,15 @@ export default function SessionsScreen({ navigation }: Props) {
         </View>
       ) : (
         <>
+          {/* RESULTS HEADER */}
+
           <View style={styles.resultsHeader}>
             <Text style={styles.resultsText}>
               {filteredSessions.length}{' '}
               {filteredSessions.length === 1
                 ? 'session'
-                : 'sessions'} found
+                : 'sessions'}{' '}
+              found
             </Text>
 
             <View style={styles.liveContainer}>
@@ -201,16 +277,23 @@ export default function SessionsScreen({ navigation }: Props) {
                   isError && styles.offlineText,
                 ]}
               >
-                {isError ? 'Cached' : 'Supabase'}
+                {isError
+                  ? 'Cached'
+                  : 'Supabase'}
               </Text>
             </View>
           </View>
 
+          {/* REFRESH ERROR */}
+
           {isError && (
             <Text style={styles.refreshError}>
-              Refresh failed. Showing previously loaded sessions.
+              Refresh failed. Showing previously
+              loaded sessions.
             </Text>
           )}
+
+          {/* BOOKING STATUS */}
 
           {isBookingsPending && (
             <Text style={styles.bookingStatus}>
@@ -225,30 +308,41 @@ export default function SessionsScreen({ navigation }: Props) {
             </Text>
           )}
 
+          {/* SESSION LIST */}
+
           <FlatList
             data={filteredSessions}
             extraData={bookings}
-            keyExtractor={(item) => String(item.id)}
+            keyExtractor={(item) =>
+              String(item.id)
+            }
             contentContainerStyle={[
               styles.listContent,
               filteredSessions.length === 0 &&
                 styles.emptyList,
             ]}
             refreshing={
-              isRefetching || isBookingsRefetching
+              isRefetching ||
+              isBookingsRefetching
             }
             onRefresh={() => {
               void refreshAll();
             }}
             showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
             renderItem={({ item }) => (
               <SessionCard
                 session={item}
-                booked={bookedSessionIds.has(item.id)}
+                booked={bookedSessionIds.has(
+                  item.id
+                )}
                 onPress={() =>
-                  navigation.navigate('SessionDetails', {
-                    sessionId: item.id,
-                  })
+                  navigation.navigate(
+                    'SessionDetails',
+                    {
+                      sessionId: item.id,
+                    }
+                  )
                 }
               />
             )}
@@ -270,10 +364,7 @@ export default function SessionsScreen({ navigation }: Props) {
 
                 <Pressable
                   style={styles.retryButton}
-                  onPress={() => {
-                    setSearch('');
-                    setCategory('All');
-                  }}
+                  onPress={resetFilters}
                 >
                   <Text style={styles.retryText}>
                     Clear Filters
