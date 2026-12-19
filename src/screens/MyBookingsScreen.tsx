@@ -1,3 +1,5 @@
+import { useRef, useState } from 'react';
+
 import {
   ActivityIndicator,
   Alert,
@@ -14,7 +16,12 @@ import { Ionicons } from '@expo/vector-icons';
 import {
   useBookings,
   useCancelBooking,
+  useCheckInBooking,
 } from '../hooks/useBookings';
+
+import { verifyCheckInLocation } from '../services/locationService';
+
+import { CHECK_IN_RADIUS_METERS } from '../utils/distance';
 
 import type { BookingWithSession } from '../api/bookings';
 
@@ -29,11 +36,91 @@ export default function MyBookingsScreen() {
   } = useBookings();
 
   const cancelMutation = useCancelBooking();
+  const checkInMutation = useCheckInBooking();
+
+  const [checkingInId, setCheckingInId] =
+    useState<number | null>(null);
+
+  const actionLock = useRef(false);
+
+  const isBusy =
+    checkingInId !== null ||
+    cancelMutation.isPending ||
+    checkInMutation.isPending;
+
+  const handleCheckIn = async (
+    booking: BookingWithSession
+  ) => {
+    if (
+      booking.checked_in ||
+      isBusy ||
+      actionLock.current
+    ) {
+      return;
+    }
+
+    actionLock.current = true;
+    setCheckingInId(booking.id);
+
+    try {
+      const result = await verifyCheckInLocation(
+        booking.session.lat,
+        booking.session.lng
+      );
+
+      const distance = Math.round(result.distance);
+
+      if (!result.isWithinRadius) {
+        Alert.alert(
+          'Check-In Denied',
+          `You are approximately ${distance} meters away from ${booking.session.room}.\n\nYou must be within ${CHECK_IN_RADIUS_METERS} meters of the tutoring room to check in.`
+        );
+
+        return;
+      }
+
+      if (
+        result.accuracy === null ||
+        !Number.isFinite(result.accuracy) ||
+        result.accuracy > 50
+      ) {
+        Alert.alert(
+          'Low GPS Accuracy',
+          'Your location could not be determined accurately. Please move to an open area and try again.'
+        );
+
+        return;
+      }
+
+      await checkInMutation.mutateAsync(
+        booking.id
+      );
+
+      Alert.alert(
+        'Check-In Successful',
+        `You have successfully checked in for ${booking.session.subject}.\n\nDistance from room: ${distance} meters.`
+      );
+    } catch (error) {
+      Alert.alert(
+        'Check-In Failed',
+        error instanceof Error
+          ? error.message
+          : 'Unable to check in. Please try again.'
+      );
+    } finally {
+      setCheckingInId(null);
+      actionLock.current = false;
+    }
+  };
 
   const handleCancelBooking = (
     booking: BookingWithSession
   ) => {
-    if (cancelMutation.isPending) {
+    if (
+      isBusy ||
+      actionLock.current ||
+      booking.checked_in
+    ) {
       return;
     }
 
@@ -48,23 +135,32 @@ export default function MyBookingsScreen() {
         {
           text: 'Yes, Cancel',
           style: 'destructive',
-          onPress: () => {
-            cancelMutation.mutate(booking.id, {
-              onSuccess: () => {
-                Alert.alert(
-                  'Booking Cancelled',
-                  'Your booking has been cancelled successfully. The reserved seat has been restored.'
-                );
-              },
+          onPress: async () => {
+            if (actionLock.current) {
+              return;
+            }
 
-              onError: (error) => {
-                Alert.alert(
-                  'Cancellation Failed',
-                  error.message ||
-                    'Unable to cancel your booking. Please try again.'
-                );
-              },
-            });
+            actionLock.current = true;
+
+            try {
+              await cancelMutation.mutateAsync(
+                booking.id
+              );
+
+              Alert.alert(
+                'Booking Cancelled',
+                'Your booking has been cancelled successfully. The reserved seat has been restored.'
+              );
+            } catch (error) {
+              Alert.alert(
+                'Cancellation Failed',
+                error instanceof Error
+                  ? error.message
+                  : 'Unable to cancel your booking. Please try again.'
+              );
+            } finally {
+              actionLock.current = false;
+            }
           },
         },
       ]
@@ -80,13 +176,19 @@ export default function MyBookingsScreen() {
       cancelMutation.isPending &&
       cancelMutation.variables === item.id;
 
+    const isCheckingIn =
+      checkingInId === item.id;
+
     return (
       <View style={styles.bookingCard}>
         <View style={styles.cardHeader}>
           <View
             style={[
               styles.subjectIcon,
-              { backgroundColor: item.session.color },
+              {
+                backgroundColor:
+                  item.session.color,
+              },
             ]}
           >
             <Text style={styles.subjectInitial}>
@@ -115,7 +217,8 @@ export default function MyBookingsScreen() {
           />
 
           <Text style={styles.infoText}>
-            {item.session.day} · {item.session.start_time}
+            {item.session.day} ·{' '}
+            {item.session.start_time}
             {' - '}
             {item.session.end_time}
           </Text>
@@ -190,50 +293,103 @@ export default function MyBookingsScreen() {
         </View>
 
         {!item.checked_in && (
-          <Pressable
-            disabled={cancelMutation.isPending}
-            style={({ pressed }) => [
-              styles.cancelButton,
-              cancelMutation.isPending &&
-                styles.disabledButton,
-              pressed && styles.pressed,
-            ]}
-            onPress={() =>
-              handleCancelBooking(item)
-            }
-          >
-            {isCancelling ? (
-              <ActivityIndicator
-                size="small"
-                color="#DC2626"
-              />
-            ) : (
-              <Ionicons
-                name="trash-outline"
-                size={20}
-                color="#DC2626"
-              />
-            )}
+          <>
+            <Pressable
+              disabled={isBusy}
+              style={({ pressed }) => [
+                styles.checkInButton,
+                isBusy &&
+                  styles.disabledButton,
+                pressed && styles.pressed,
+              ]}
+              onPress={() => {
+                void handleCheckIn(item);
+              }}
+            >
+              {isCheckingIn ? (
+                <ActivityIndicator
+                  size="small"
+                  color="#FFFFFF"
+                />
+              ) : (
+                <Ionicons
+                  name="location-outline"
+                  size={20}
+                  color="#FFFFFF"
+                />
+              )}
 
-            <Text style={styles.cancelButtonText}>
-              {isCancelling
-                ? 'Cancelling...'
-                : 'Cancel Booking'}
+              <Text
+                style={styles.checkInButtonText}
+              >
+                {isCheckingIn
+                  ? 'Verifying Location...'
+                  : 'Check In'}
+              </Text>
+            </Pressable>
+
+            <Text style={styles.locationHint}>
+              You must be within 200 meters of
+              the tutoring room to check in.
             </Text>
-          </Pressable>
+
+            <Pressable
+              disabled={isBusy}
+              style={({ pressed }) => [
+                styles.cancelButton,
+                isBusy &&
+                  styles.disabledButton,
+                pressed && styles.pressed,
+              ]}
+              onPress={() =>
+                handleCancelBooking(item)
+              }
+            >
+              {isCancelling ? (
+                <ActivityIndicator
+                  size="small"
+                  color="#DC2626"
+                />
+              ) : (
+                <Ionicons
+                  name="trash-outline"
+                  size={20}
+                  color="#DC2626"
+                />
+              )}
+
+              <Text
+                style={styles.cancelButtonText}
+              >
+                {isCancelling
+                  ? 'Cancelling...'
+                  : 'Cancel Booking'}
+              </Text>
+            </Pressable>
+          </>
         )}
 
         {item.checked_in && (
           <View style={styles.completedNotice}>
             <Ionicons
-              name="information-circle-outline"
-              size={18}
+              name="checkmark-circle"
+              size={22}
               color="#15803D"
             />
 
-            <Text style={styles.completedNoticeText}>
-              Checked-in bookings cannot be cancelled.
-            </Text>
+            <View style={styles.completedContent}>
+              <Text style={styles.completedTitle}>
+                Attendance Confirmed
+              </Text>
+
+              <Text
+                style={styles.completedNoticeText}
+              >
+                You have successfully checked in.
+                Checked-in bookings cannot be
+                cancelled.
+              </Text>
+            </View>
           </View>
         )}
       </View>
@@ -522,6 +678,31 @@ const styles = StyleSheet.create({
     color: '#15803D',
   },
 
+  checkInButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: '#2563EB',
+    borderRadius: 10,
+    paddingVertical: 13,
+    marginTop: 18,
+  },
+
+  checkInButtonText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+
+  locationHint: {
+    fontSize: 12,
+    color: '#64748B',
+    textAlign: 'center',
+    lineHeight: 18,
+    marginTop: 8,
+  },
+
   cancelButton: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -532,7 +713,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FEF2F2',
     borderRadius: 10,
     paddingVertical: 12,
-    marginTop: 18,
+    marginTop: 12,
   },
 
   cancelButtonText: {
@@ -552,16 +733,29 @@ const styles = StyleSheet.create({
   completedNotice: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 10,
     backgroundColor: '#F0FDF4',
+    borderWidth: 1,
+    borderColor: '#BBF7D0',
     padding: 12,
     borderRadius: 10,
     marginTop: 16,
   },
 
-  completedNoticeText: {
+  completedContent: {
     flex: 1,
+  },
+
+  completedTitle: {
+    fontSize: 14,
+    fontWeight: 'bold',
+    color: '#15803D',
+    marginBottom: 4,
+  },
+
+  completedNoticeText: {
     fontSize: 12,
+    lineHeight: 18,
     color: '#15803D',
   },
 
