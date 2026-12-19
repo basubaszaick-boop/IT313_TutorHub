@@ -1,27 +1,252 @@
-import { StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  FlatList,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
-export default function MyBookingsScreen() {
-  return (
-    <SafeAreaView style={styles.container}>
-      <Text style={styles.title}>My Bookings</Text>
+import { useBookings } from '../hooks/useBookings';
+import type { BookingWithSession } from '../api/bookings';
 
-      <View style={styles.empty}>
+export default function MyBookingsScreen() {
+  const {
+    data: bookings = [],
+    isPending,
+    isError,
+    error,
+    isRefetching,
+    refetch,
+  } = useBookings();
+
+  const renderBooking = ({
+    item,
+  }: {
+    item: BookingWithSession;
+  }) => (
+    <View style={styles.bookingCard}>
+      <View style={styles.cardHeader}>
+        <View
+          style={[
+            styles.subjectIcon,
+            { backgroundColor: item.session.color },
+          ]}
+        >
+          <Text style={styles.subjectInitial}>
+            {item.session.subject.charAt(0)}
+          </Text>
+        </View>
+
+        <View style={styles.subjectContainer}>
+          <Text style={styles.subject}>
+            {item.session.subject}
+          </Text>
+
+          <Text style={styles.tutor}>
+            {item.session.tutor}
+          </Text>
+        </View>
+      </View>
+
+      <View style={styles.divider} />
+
+      <View style={styles.infoRow}>
         <Ionicons
           name="calendar-outline"
-          size={72}
-          color="#94A3B8"
+          size={20}
+          color="#2563EB"
         />
 
-        <Text style={styles.emptyTitle}>
-          No bookings yet
-        </Text>
-
-        <Text style={styles.description}>
-          Your booked tutoring sessions will appear here.
+        <Text style={styles.infoText}>
+          {item.session.day} · {item.session.start_time}
+          {' - '}
+          {item.session.end_time}
         </Text>
       </View>
+
+      <View style={styles.infoRow}>
+        <Ionicons
+          name="location-outline"
+          size={20}
+          color="#2563EB"
+        />
+
+        <Text style={styles.infoText}>
+          {item.session.room}
+        </Text>
+      </View>
+
+      <View style={styles.infoRow}>
+        <Ionicons
+          name="id-card-outline"
+          size={20}
+          color="#2563EB"
+        />
+
+        <Text style={styles.infoText}>
+          Student ID: {item.student_id}
+        </Text>
+      </View>
+
+      <View style={styles.topicContainer}>
+        <Text style={styles.topicLabel}>
+          Requested Topic
+        </Text>
+
+        <Text style={styles.topicText}>
+          {item.topic}
+        </Text>
+      </View>
+
+      <View style={styles.statusRow}>
+        <View style={styles.bookedBadge}>
+          <Ionicons
+            name="checkmark-circle"
+            size={16}
+            color="#15803D"
+          />
+
+          <Text style={styles.bookedText}>
+            Booked
+          </Text>
+        </View>
+
+        <View
+          style={[
+            styles.checkInBadge,
+            item.checked_in &&
+              styles.checkedInBadge,
+          ]}
+        >
+          <Text
+            style={[
+              styles.checkInText,
+              item.checked_in &&
+                styles.checkedInText,
+            ]}
+          >
+            {item.checked_in
+              ? 'Checked In'
+              : 'Not Checked In'}
+          </Text>
+        </View>
+      </View>
+    </View>
+  );
+
+  return (
+    <SafeAreaView
+      style={styles.container}
+      edges={['top']}
+    >
+      <View style={styles.header}>
+        <Text style={styles.title}>
+          My Bookings
+        </Text>
+
+        <Text style={styles.subtitle}>
+          Manage your tutoring sessions
+        </Text>
+      </View>
+
+      {isPending ? (
+        <View style={styles.center}>
+          <ActivityIndicator
+            size="large"
+            color="#2563EB"
+          />
+
+          <Text style={styles.statusText}>
+            Loading your bookings...
+          </Text>
+        </View>
+      ) : isError && bookings.length === 0 ? (
+        <View style={styles.center}>
+          <Ionicons
+            name="cloud-offline-outline"
+            size={56}
+            color="#94A3B8"
+          />
+
+          <Text style={styles.emptyTitle}>
+            Unable to load bookings
+          </Text>
+
+          <Text style={styles.statusText}>
+            {error?.message ||
+              'Please check your connection.'}
+          </Text>
+
+          <Pressable
+            style={styles.retryButton}
+            onPress={() => {
+              void refetch();
+            }}
+          >
+            <Text style={styles.retryText}>
+              Try Again
+            </Text>
+          </Pressable>
+        </View>
+      ) : (
+        <>
+          <View style={styles.resultsHeader}>
+            <Text style={styles.resultsText}>
+              {bookings.length}{' '}
+              {bookings.length === 1
+                ? 'booking'
+                : 'bookings'}
+            </Text>
+          </View>
+
+          {isError && (
+            <Text style={styles.refreshError}>
+              Refresh failed. Showing previously
+              loaded bookings.
+            </Text>
+          )}
+
+          <FlatList
+            data={bookings}
+            keyExtractor={(item) =>
+              String(item.id)
+            }
+            renderItem={renderBooking}
+            refreshing={isRefetching}
+            onRefresh={() => {
+              void refetch();
+            }}
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={[
+              styles.listContent,
+              bookings.length === 0 &&
+                styles.emptyList,
+            ]}
+            ListEmptyComponent={
+              <View style={styles.center}>
+                <Ionicons
+                  name="calendar-outline"
+                  size={64}
+                  color="#94A3B8"
+                />
+
+                <Text style={styles.emptyTitle}>
+                  No bookings yet
+                </Text>
+
+                <Text style={styles.statusText}>
+                  Book a tutoring session to see
+                  it here.
+                </Text>
+              </View>
+            }
+          />
+        </>
+      )}
     </SafeAreaView>
   );
 }
@@ -29,29 +254,216 @@ export default function MyBookingsScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F1F5F9',
-    padding: 20,
+    backgroundColor: '#F8FAFC',
   },
+
+  header: {
+    paddingHorizontal: 20,
+    paddingTop: 16,
+    paddingBottom: 20,
+  },
+
   title: {
-    fontSize: 28,
-    fontWeight: '800',
-    color: '#2563EB',
+    fontSize: 30,
+    fontWeight: 'bold',
+    color: '#0F172A',
   },
-  empty: {
-    flex: 1,
+
+  subtitle: {
+    fontSize: 15,
+    color: '#64748B',
+    marginTop: 4,
+  },
+
+  resultsHeader: {
+    paddingHorizontal: 20,
+    marginBottom: 12,
+  },
+
+  resultsText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#64748B',
+  },
+
+  listContent: {
+    paddingHorizontal: 20,
+    paddingBottom: 24,
+    gap: 16,
+  },
+
+  bookingCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    padding: 18,
+  },
+
+  cardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+
+  subjectIcon: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  emptyTitle: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: '#334155',
+
+  subjectInitial: {
+    fontSize: 24,
+    fontWeight: 'bold',
+    color: '#FFFFFF',
+  },
+
+  subjectContainer: {
+    flex: 1,
+  },
+
+  subject: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#0F172A',
+  },
+
+  tutor: {
+    fontSize: 13,
+    color: '#64748B',
+    marginTop: 4,
+  },
+
+  divider: {
+    height: 1,
+    backgroundColor: '#E2E8F0',
+    marginVertical: 16,
+  },
+
+  infoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginBottom: 12,
+  },
+
+  infoText: {
+    flex: 1,
+    fontSize: 14,
+    color: '#475569',
+  },
+
+  topicContainer: {
+    backgroundColor: '#F1F5F9',
+    borderRadius: 10,
+    padding: 12,
+    marginTop: 4,
+  },
+
+  topicLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#64748B',
+    marginBottom: 6,
+  },
+
+  topicText: {
+    fontSize: 15,
+    color: '#0F172A',
+  },
+
+  statusRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 8,
     marginTop: 16,
   },
-  description: {
-    fontSize: 14,
+
+  bookedBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#DCFCE7',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 20,
+  },
+
+  bookedText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#15803D',
+  },
+
+  checkInBadge: {
+    backgroundColor: '#FEF3C7',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 20,
+  },
+
+  checkInText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#92400E',
+  },
+
+  checkedInBadge: {
+    backgroundColor: '#DCFCE7',
+  },
+
+  checkedInText: {
+    color: '#15803D',
+  },
+
+  center: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 24,
+  },
+
+  emptyList: {
+    flexGrow: 1,
+  },
+
+  emptyTitle: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: '#0F172A',
+    marginTop: 16,
+    textAlign: 'center',
+  },
+
+  statusText: {
+    fontSize: 15,
     color: '#64748B',
     textAlign: 'center',
-    marginTop: 8,
+    marginTop: 12,
+  },
+
+  retryButton: {
+    backgroundColor: '#2563EB',
+    borderRadius: 10,
+    paddingHorizontal: 24,
+    paddingVertical: 12,
+    marginTop: 20,
+  },
+
+  retryText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#FFFFFF',
+  },
+
+  refreshError: {
+    color: '#B45309',
+    fontSize: 13,
+    paddingHorizontal: 20,
+    marginBottom: 12,
   },
 });
