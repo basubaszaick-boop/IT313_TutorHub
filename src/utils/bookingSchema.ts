@@ -4,15 +4,15 @@ export const bookingSchema = z.object({
   student_id: z
     .string()
     .trim()
-    .min(1, 'Student ID is required.')
-    .min(5, 'Student ID must contain at least 5 characters.')
-    .max(30, 'Student ID is too long.'),
+    .regex(
+      /^\d{10}$/,
+      'Student ID must contain exactly 10 digits.'
+    ),
 
   topic: z
     .string()
     .trim()
-    .min(1, 'Topic is required.')
-    .min(10, 'Please enter at least 10 characters.')
+    .min(5, 'Topic must contain at least 5 characters.')
     .max(300, 'Topic must not exceed 300 characters.'),
 });
 

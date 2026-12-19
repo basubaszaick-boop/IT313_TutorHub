@@ -230,7 +230,8 @@ export default function BookingFormScreen({
                 onBlur={onBlur}
                 autoCapitalize="none"
                 autoCorrect={false}
-                maxLength={30}
+                keyboardType="number-pad"
+maxLength={10}
                 editable={!isFull}
               />
             )}
