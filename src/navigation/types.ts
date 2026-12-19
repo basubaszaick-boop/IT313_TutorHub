@@ -1,6 +1,11 @@
 export type SessionsStackParamList = {
   SessionsList: undefined;
+
   SessionDetails: {
+    sessionId: number;
+  };
+
+  BookingForm: {
     sessionId: number;
   };
 };

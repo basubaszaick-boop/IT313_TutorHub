@@ -2,6 +2,8 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 
 import SessionsScreen from '../screens/SessionsScreen';
 import SessionDetailsScreen from '../screens/SessionDetailsScreen';
+import BookingFormScreen from '../screens/BookingFormScreen';
+
 import { SessionsStackParamList } from './types';
 
 const Stack =
@@ -31,6 +33,14 @@ export default function SessionsNavigator() {
         component={SessionDetailsScreen}
         options={{
           title: 'Session Details',
+        }}
+      />
+
+      <Stack.Screen
+        name="BookingForm"
+        component={BookingFormScreen}
+        options={{
+          title: 'Book Session',
         }}
       />
     </Stack.Navigator>
