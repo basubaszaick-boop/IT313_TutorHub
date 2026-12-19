@@ -1,11 +1,8 @@
-import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 
 import type { TutoringSession } from '../types/tutoring';
 
 export const REMINDER_MINUTES = 30;
-
-const CHANNEL_ID = 'session-reminders';
 
 const dayNumbers: Record<string, number> = {
   Sun: 0,
@@ -28,20 +25,6 @@ Notifications.setNotificationHandler({
 
 export async function requestNotificationPermission():
   Promise<boolean> {
-  if (Platform.OS === 'android') {
-    await Notifications.setNotificationChannelAsync(
-      CHANNEL_ID,
-      {
-        name: 'Session Reminders',
-        importance:
-          Notifications.AndroidImportance.HIGH,
-        vibrationPattern: [0, 250, 250, 250],
-        lightColor: '#2563EB',
-        sound: 'default',
-      }
-    );
-  }
-
   const existingPermission =
     await Notifications.getPermissionsAsync();
 
@@ -127,31 +110,27 @@ export async function scheduleSessionReminder(
 
   if (reminderDate <= now) {
     throw new Error(
-      'This session starts in less than 30 minutes. It is too late to schedule a reminder.'
+      'This session starts in 30 minutes or less. It is too late to schedule a reminder.'
     );
   }
 
-  const notificationId =
-    await Notifications.scheduleNotificationAsync({
-      content: {
-        title: 'Upcoming Tutoring Session',
-        body: `Your ${session.subject} session starts in ${REMINDER_MINUTES} minutes at ${session.room}.`,
-        sound: 'default',
-        data: {
-          bookingId,
-          sessionId: session.id,
-        },
+  return Notifications.scheduleNotificationAsync({
+    content: {
+      title: 'Upcoming Tutoring Session',
+      body: `Your ${session.subject} session starts in ${REMINDER_MINUTES} minutes at ${session.room}.`,
+      sound: 'default',
+      data: {
+        bookingId,
+        sessionId: session.id,
       },
+    },
 
-      trigger: {
-        type:
-          Notifications.SchedulableTriggerInputTypes.DATE,
-        date: reminderDate,
-        channelId: CHANNEL_ID,
-      },
-    });
-
-  return notificationId;
+    trigger: {
+      type:
+        Notifications.SchedulableTriggerInputTypes.DATE,
+      date: reminderDate,
+    },
+  });
 }
 
 export async function cancelSessionReminder(
@@ -169,7 +148,7 @@ export async function scheduleTestNotification():
 
   if (!granted) {
     throw new Error(
-      'Notification permission was denied.'
+      'Notification permission was denied. Please enable notifications in your device settings.'
     );
   }
 
@@ -185,7 +164,6 @@ export async function scheduleTestNotification():
         Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
       seconds: 5,
       repeats: false,
-      channelId: CHANNEL_ID,
     },
   });
 }
