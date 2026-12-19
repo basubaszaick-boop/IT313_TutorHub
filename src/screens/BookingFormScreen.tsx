@@ -1,6 +1,7 @@
 import {
   ActivityIndicator,
   Alert,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -18,6 +19,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 
 import type { SessionsStackParamList } from '../navigation/types';
 import { useSession } from '../hooks/useSessions';
+import { useBookSession } from '../hooks/useBookings';
 import { bookingSchema } from '../utils/bookingSchema';
 import type { BookingFormValues } from '../utils/bookingSchema';
 
@@ -40,10 +42,12 @@ export default function BookingFormScreen({
     refetch,
   } = useSession(sessionId);
 
+  const bookSession = useBookSession();
+
   const {
     control,
     handleSubmit,
-    formState: { errors },
+    formState: { errors, isSubmitting },
   } = useForm<BookingFormValues>({
     resolver: zodResolver(bookingSchema),
     defaultValues: {
@@ -52,7 +56,14 @@ export default function BookingFormScreen({
     },
   });
 
-  const onSubmit = (data: BookingFormValues) => {
+  const isSaving =
+    bookSession.isPending || isSubmitting;
+
+  const onSubmit = async (data: BookingFormValues) => {
+    if (bookSession.isPending) {
+      return;
+    }
+
     if (!session || session.seats <= 0) {
       Alert.alert(
         'Session Unavailable',
@@ -61,16 +72,38 @@ export default function BookingFormScreen({
       return;
     }
 
-    Alert.alert(
-      'Validation Successful',
-      `Student ID: ${data.student_id}\n\nTopic: ${data.topic}\n\nDatabase storage will be connected later.`,
-      [
-        {
-          text: 'OK',
-          onPress: () => navigation.goBack(),
-        },
-      ]
-    );
+    Keyboard.dismiss();
+
+    try {
+      await bookSession.mutateAsync({
+        session_id: sessionId,
+        student_id: data.student_id,
+        topic: data.topic,
+      });
+
+      Alert.alert(
+        'Booking Successful',
+        `You have successfully booked ${session.subject}.`,
+        [
+          {
+            text: 'OK',
+            onPress: () => navigation.goBack(),
+          },
+        ],
+        { cancelable: false }
+      );
+    } catch (err) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : typeof err === 'object' &&
+              err !== null &&
+              'message' in err
+            ? String(err.message)
+            : 'Unable to save your booking. Please try again.';
+
+      Alert.alert('Booking Failed', message);
+    }
   };
 
   if (isPending) {
@@ -223,7 +256,7 @@ export default function BookingFormScreen({
                   styles.input,
                   errors.student_id && styles.inputError,
                 ]}
-                placeholder="Enter your student ID"
+                placeholder="Enter your 10-digit student ID"
                 placeholderTextColor="#94A3B8"
                 value={value}
                 onChangeText={onChange}
@@ -231,8 +264,8 @@ export default function BookingFormScreen({
                 autoCapitalize="none"
                 autoCorrect={false}
                 keyboardType="number-pad"
-maxLength={10}
-                editable={!isFull}
+                maxLength={10}
+                editable={!isFull && !isSaving}
               />
             )}
           />
@@ -266,7 +299,7 @@ maxLength={10}
                   multiline
                   textAlignVertical="top"
                   maxLength={300}
-                  editable={!isFull}
+                  editable={!isFull && !isSaving}
                 />
 
                 <Text style={styles.characterCount}>
@@ -283,22 +316,34 @@ maxLength={10}
           )}
 
           <Pressable
-            disabled={isFull}
+            disabled={isFull || isSaving}
             style={({ pressed }) => [
               styles.button,
-              isFull && styles.disabledButton,
+              (isFull || isSaving) &&
+                styles.disabledButton,
               pressed && styles.pressed,
             ]}
             onPress={() => handleSubmit(onSubmit)()}
           >
-            <Ionicons
-              name="checkmark-circle-outline"
-              size={22}
-              color="#FFFFFF"
-            />
+            {isSaving ? (
+              <ActivityIndicator
+                size="small"
+                color="#FFFFFF"
+              />
+            ) : (
+              <Ionicons
+                name="checkmark-circle-outline"
+                size={22}
+                color="#FFFFFF"
+              />
+            )}
 
             <Text style={styles.buttonText}>
-              {isFull ? 'Session Full' : 'Confirm Booking'}
+              {isSaving
+                ? 'Saving Booking...'
+                : isFull
+                  ? 'Session Full'
+                  : 'Confirm Booking'}
             </Text>
           </Pressable>
         </View>
