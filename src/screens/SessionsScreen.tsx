@@ -1,22 +1,24 @@
 import { useState } from 'react';
-import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { SessionsStackParamList } from '../navigation/types';
 import {
+  ActivityIndicator,
   FlatList,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
-  Pressable,
   View,
 } from 'react-native';
+
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 
 import SessionCard from '../components/SessionCard';
-import { sessions } from '../data/sessions';
-import { CategoryFilter } from '../types/tutoring';
+import { useSessions } from '../hooks/useSessions';
 import { filterSessions } from '../utils/filterSessions';
+import type { CategoryFilter } from '../types/tutoring';
+import type { SessionsStackParamList } from '../navigation/types';
 
 type Props = NativeStackScreenProps<
   SessionsStackParamList,
@@ -34,7 +36,17 @@ const categories: CategoryFilter[] = [
 
 export default function SessionsScreen({ navigation }: Props) {
   const [search, setSearch] = useState('');
-  const [category, setCategory] = useState<CategoryFilter>('All');
+  const [category, setCategory] =
+    useState<CategoryFilter>('All');
+
+  const {
+    data: sessions = [],
+    isPending,
+    isError,
+    error,
+    isRefetching,
+    refetch,
+  } = useSessions();
 
   const filteredSessions = filterSessions(
     sessions,
@@ -43,11 +55,12 @@ export default function SessionsScreen({ navigation }: Props) {
   );
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['top']}>
       <View style={styles.header}>
         <Text style={styles.title}>TutorHub</Text>
+
         <Text style={styles.subtitle}>
-          Find your next tutoring session
+          Find and book a tutoring session
         </Text>
       </View>
 
@@ -60,42 +73,43 @@ export default function SessionsScreen({ navigation }: Props) {
 
         <TextInput
           style={styles.searchInput}
-          placeholder="Search sessions or tutors..."
+          placeholder="Search sessions..."
           placeholderTextColor="#94A3B8"
           value={search}
           onChangeText={setSearch}
+          autoCapitalize="none"
         />
 
         {search.length > 0 && (
           <Pressable onPress={() => setSearch('')}>
             <Ionicons
               name="close-circle"
-              size={20}
-              color="#94A3B8"
+              size={22}
+              color="#64748B"
             />
           </Pressable>
         )}
       </View>
 
-      <View>
+      <View style={styles.filterContainer}>
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.categories}
+          contentContainerStyle={styles.categoryList}
         >
           {categories.map((item) => (
             <Pressable
               key={item}
               onPress={() => setCategory(item)}
               style={[
-                styles.chip,
+                styles.categoryChip,
                 category === item && styles.activeChip,
               ]}
             >
               <Text
                 style={[
-                  styles.chipText,
-                  category === item && styles.activeChipText,
+                  styles.categoryText,
+                  category === item && styles.activeText,
                 ]}
               >
                 {item}
@@ -105,42 +119,123 @@ export default function SessionsScreen({ navigation }: Props) {
         </ScrollView>
       </View>
 
-      <Text style={styles.resultCount}>
-        {filteredSessions.length} sessions found
-      </Text>
+      {isPending ? (
+        <View style={styles.centerContainer}>
+          <ActivityIndicator
+            size="large"
+            color="#2563EB"
+          />
 
-      <FlatList
-        data={filteredSessions}
-        keyExtractor={(item) => item.id.toString()}
-        renderItem={({ item }) => (
-          <SessionCard
-            session={item}
-            onPress={() =>
-              navigation.navigate('SessionDetails', {
-                sessionId: item.id,
-              })
+          <Text style={styles.statusText}>
+            Loading tutoring sessions...
+          </Text>
+        </View>
+      ) : isError && sessions.length === 0 ? (
+        <View style={styles.centerContainer}>
+          <Ionicons
+            name="cloud-offline-outline"
+            size={56}
+            color="#94A3B8"
+          />
+
+          <Text style={styles.emptyTitle}>
+            Unable to load sessions
+          </Text>
+
+          <Text style={styles.statusText}>
+            {error?.message || 'Please check your connection.'}
+          </Text>
+
+          <Pressable
+            style={styles.retryButton}
+            onPress={() => {
+              void refetch();
+            }}
+          >
+            <Text style={styles.retryText}>
+              Try Again
+            </Text>
+          </Pressable>
+        </View>
+      ) : (
+        <>
+          <View style={styles.resultsHeader}>
+            <Text style={styles.resultsText}>
+              {filteredSessions.length}{' '}
+              {filteredSessions.length === 1
+                ? 'session'
+                : 'sessions'} found
+            </Text>
+
+            <View style={styles.liveContainer}>
+              <View style={styles.liveDot} />
+
+              <Text style={styles.liveText}>
+                Supabase
+              </Text>
+            </View>
+          </View>
+
+          {isError && (
+            <Text style={styles.refreshError}>
+              Refresh failed. Showing previously loaded sessions.
+            </Text>
+          )}
+
+          <FlatList
+            data={filteredSessions}
+            keyExtractor={(item) => String(item.id)}
+            contentContainerStyle={[
+              styles.listContent,
+              filteredSessions.length === 0 &&
+                styles.emptyList,
+            ]}
+            refreshing={isRefetching}
+            onRefresh={() => {
+              void refetch();
+            }}
+            renderItem={({ item }) => (
+              <SessionCard
+                session={item}
+                onPress={() =>
+                  navigation.navigate('SessionDetails', {
+                    sessionId: item.id,
+                  })
+                }
+              />
+            )}
+            ListEmptyComponent={
+              <View style={styles.centerContainer}>
+                <Ionicons
+                  name="search-outline"
+                  size={56}
+                  color="#94A3B8"
+                />
+
+                <Text style={styles.emptyTitle}>
+                  No sessions found
+                </Text>
+
+                <Text style={styles.statusText}>
+                  Try another search or category.
+                </Text>
+
+                <Pressable
+                  style={styles.retryButton}
+                  onPress={() => {
+                    setSearch('');
+                    setCategory('All');
+                  }}
+                >
+                  <Text style={styles.retryText}>
+                    Clear Filters
+                  </Text>
+                </Pressable>
+              </View>
             }
           />
-        )}
-        contentContainerStyle={styles.list}
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
-        ListEmptyComponent={
-          <View style={styles.empty}>
-            <Ionicons
-              name="search-outline"
-              size={48}
-              color="#94A3B8"
-            />
-            <Text style={styles.emptyTitle}>
-              No sessions found
-            </Text>
-            <Text style={styles.emptyText}>
-              Try another search or category.
-            </Text>
-          </View>
-        }
-      />
+        </>
+      )}
     </SafeAreaView>
   );
 }
@@ -148,88 +243,164 @@ export default function SessionsScreen({ navigation }: Props) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: '#F8FAFC',
   },
+
   header: {
     paddingHorizontal: 20,
     paddingTop: 16,
     paddingBottom: 20,
   },
+
   title: {
     fontSize: 30,
-    fontWeight: '800',
-    color: '#2563EB',
+    fontWeight: 'bold',
+    color: '#0F172A',
   },
+
   subtitle: {
-    fontSize: 14,
+    fontSize: 15,
     color: '#64748B',
     marginTop: 4,
   },
+
   searchContainer: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#FFFFFF',
-    marginHorizontal: 16,
-    borderRadius: 12,
+    marginHorizontal: 20,
     paddingHorizontal: 14,
-    height: 50,
-    gap: 10,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: '#E2E8F0',
+    minHeight: 52,
   },
+
   searchInput: {
     flex: 1,
     fontSize: 15,
     color: '#0F172A',
+    paddingHorizontal: 10,
+    paddingVertical: 12,
   },
-  categories: {
-    paddingHorizontal: 16,
-    paddingVertical: 16,
+
+  filterContainer: {
+    marginTop: 16,
+  },
+
+  categoryList: {
+    paddingHorizontal: 20,
     gap: 8,
   },
-  chip: {
+
+  categoryChip: {
     backgroundColor: '#FFFFFF',
-    paddingHorizontal: 16,
-    paddingVertical: 9,
-    borderRadius: 20,
     borderWidth: 1,
     borderColor: '#E2E8F0',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 20,
   },
+
   activeChip: {
     backgroundColor: '#2563EB',
     borderColor: '#2563EB',
   },
-  chipText: {
+
+  categoryText: {
     color: '#475569',
-    fontWeight: '600',
-    fontSize: 13,
+    fontSize: 14,
+    fontWeight: '500',
   },
-  activeChipText: {
+
+  activeText: {
     color: '#FFFFFF',
   },
-  resultCount: {
-    marginHorizontal: 18,
-    marginBottom: 12,
-    fontSize: 13,
-    color: '#64748B',
-  },
-  list: {
-    paddingHorizontal: 16,
-    paddingBottom: 24,
-  },
-  empty: {
+
+  resultsHeader: {
+    flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 60,
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    marginTop: 20,
+    marginBottom: 12,
   },
-  emptyTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#334155',
-    marginTop: 12,
-  },
-  emptyText: {
+
+  resultsText: {
     fontSize: 14,
     color: '#64748B',
-    marginTop: 6,
+    fontWeight: '500',
+  },
+
+  liveContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+
+  liveDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#16A34A',
+  },
+
+  liveText: {
+    fontSize: 12,
+    color: '#16A34A',
+    fontWeight: '600',
+  },
+
+  refreshError: {
+    color: '#B45309',
+    fontSize: 13,
+    paddingHorizontal: 20,
+    marginBottom: 12,
+  },
+
+  listContent: {
+    paddingHorizontal: 20,
+    paddingBottom: 20,
+    gap: 12,
+  },
+
+  emptyList: {
+    flexGrow: 1,
+  },
+
+  centerContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 24,
+  },
+
+  statusText: {
+    color: '#64748B',
+    fontSize: 15,
+    textAlign: 'center',
+    marginTop: 12,
+  },
+
+  emptyTitle: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: '#0F172A',
+    marginTop: 16,
+    textAlign: 'center',
+  },
+
+  retryButton: {
+    backgroundColor: '#2563EB',
+    paddingHorizontal: 24,
+    paddingVertical: 12,
+    borderRadius: 10,
+    marginTop: 20,
+  },
+
+  retryText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '600',
   },
 });
