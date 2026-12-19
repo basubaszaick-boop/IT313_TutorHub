@@ -16,6 +16,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 
 import SessionCard from '../components/SessionCard';
 import { useSessions } from '../hooks/useSessions';
+import { useBookings } from '../hooks/useBookings';
 import { filterSessions } from '../utils/filterSessions';
 import type { CategoryFilter } from '../types/tutoring';
 import type { SessionsStackParamList } from '../navigation/types';
@@ -48,11 +49,30 @@ export default function SessionsScreen({ navigation }: Props) {
     refetch,
   } = useSessions();
 
+  const {
+    data: bookings = [],
+    isPending: isBookingsPending,
+    isError: isBookingsError,
+    isRefetching: isBookingsRefetching,
+    refetch: refetchBookings,
+  } = useBookings();
+
+  const bookedSessionIds = new Set(
+    bookings.map((booking) => booking.session_id)
+  );
+
   const filteredSessions = filterSessions(
     sessions,
     search,
     category
   );
+
+  const refreshAll = async () => {
+    await Promise.all([
+      refetch(),
+      refetchBookings(),
+    ]);
+  };
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
@@ -149,7 +169,7 @@ export default function SessionsScreen({ navigation }: Props) {
           <Pressable
             style={styles.retryButton}
             onPress={() => {
-              void refetch();
+              void refreshAll();
             }}
           >
             <Text style={styles.retryText}>
@@ -168,10 +188,20 @@ export default function SessionsScreen({ navigation }: Props) {
             </Text>
 
             <View style={styles.liveContainer}>
-              <View style={styles.liveDot} />
+              <View
+                style={[
+                  styles.liveDot,
+                  isError && styles.offlineDot,
+                ]}
+              />
 
-              <Text style={styles.liveText}>
-                Supabase
+              <Text
+                style={[
+                  styles.liveText,
+                  isError && styles.offlineText,
+                ]}
+              >
+                {isError ? 'Cached' : 'Supabase'}
               </Text>
             </View>
           </View>
@@ -182,21 +212,39 @@ export default function SessionsScreen({ navigation }: Props) {
             </Text>
           )}
 
+          {isBookingsPending && (
+            <Text style={styles.bookingStatus}>
+              Checking booking status...
+            </Text>
+          )}
+
+          {isBookingsError && (
+            <Text style={styles.refreshError}>
+              Unable to refresh booking status.
+              Pull down to try again.
+            </Text>
+          )}
+
           <FlatList
             data={filteredSessions}
+            extraData={bookings}
             keyExtractor={(item) => String(item.id)}
             contentContainerStyle={[
               styles.listContent,
               filteredSessions.length === 0 &&
                 styles.emptyList,
             ]}
-            refreshing={isRefetching}
+            refreshing={
+              isRefetching || isBookingsRefetching
+            }
             onRefresh={() => {
-              void refetch();
+              void refreshAll();
             }}
+            showsVerticalScrollIndicator={false}
             renderItem={({ item }) => (
               <SessionCard
                 session={item}
+                booked={bookedSessionIds.has(item.id)}
                 onPress={() =>
                   navigation.navigate('SessionDetails', {
                     sessionId: item.id,
@@ -349,6 +397,21 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#16A34A',
     fontWeight: '600',
+  },
+
+  offlineDot: {
+    backgroundColor: '#D97706',
+  },
+
+  offlineText: {
+    color: '#B45309',
+  },
+
+  bookingStatus: {
+    fontSize: 13,
+    color: '#64748B',
+    paddingHorizontal: 20,
+    marginBottom: 12,
   },
 
   refreshError: {
