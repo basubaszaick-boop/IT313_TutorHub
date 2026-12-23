@@ -9,16 +9,12 @@ import {
   View,
 } from 'react-native';
 
-import MapView, { Marker } from 'react-native-maps';
-
 import { Ionicons } from '@expo/vector-icons';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 
 import { useSession } from '../hooks/useSessions';
 import { useBookings } from '../hooks/useBookings';
-
 import type { SessionsStackParamList } from '../navigation/types';
-
 import { CHECK_IN_RADIUS_METERS } from '../utils/distance';
 
 type Props = NativeStackScreenProps<
@@ -291,7 +287,7 @@ export default function SessionDetailsScreen({
         </View>
       </View>
 
-      {/* SESSION LOCATION MAP */}
+      {/* SESSION LOCATION */}
 
       <View style={styles.card}>
         <Text style={styles.sectionTitle}>
@@ -317,64 +313,32 @@ export default function SessionDetailsScreen({
         </View>
 
         {hasValidLocation ? (
-          <>
-            <View style={styles.mapContainer}>
-              <MapView
-                key={`${session.id}-${session.lat}-${session.lng}`}
-                style={styles.map}
-                initialRegion={{
-                  latitude: session.lat,
-                  longitude: session.lng,
-                  latitudeDelta: 0.005,
-                  longitudeDelta: 0.005,
-                }}
-                scrollEnabled={false}
-                zoomEnabled={true}
-                rotateEnabled={false}
-                pitchEnabled={false}
-                showsCompass={false}
-                showsMyLocationButton={false}
-                toolbarEnabled={false}
-              >
-                <Marker
-                  coordinate={{
-                    latitude: session.lat,
-                    longitude: session.lng,
-                  }}
-                  title={session.room}
-                  description={session.subject}
-                  pinColor="#2563EB"
-                />
-              </MapView>
-            </View>
+          <Pressable
+            accessibilityRole="button"
+            style={({ pressed }) => [
+              styles.mapButton,
+              pressed && styles.pressed,
+            ]}
+            onPress={() => {
+              void handleOpenMap();
+            }}
+          >
+            <Ionicons
+              name="map-outline"
+              size={20}
+              color="#2563EB"
+            />
 
-            <Pressable
-              accessibilityRole="button"
-              style={({ pressed }) => [
-                styles.mapButton,
-                pressed && styles.pressed,
-              ]}
-              onPress={() => {
-                void handleOpenMap();
-              }}
-            >
-              <Ionicons
-                name="map-outline"
-                size={20}
-                color="#2563EB"
-              />
+            <Text style={styles.mapButtonText}>
+              Open in Google Maps
+            </Text>
 
-              <Text style={styles.mapButtonText}>
-                Open in Google Maps
-              </Text>
-
-              <Ionicons
-                name="open-outline"
-                size={18}
-                color="#2563EB"
-              />
-            </Pressable>
-          </>
+            <Ionicons
+              name="open-outline"
+              size={18}
+              color="#2563EB"
+            />
+          </Pressable>
         ) : (
           <View style={styles.mapUnavailable}>
             <Ionicons
@@ -648,20 +612,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: '#64748B',
     marginTop: 4,
-  },
-
-  mapContainer: {
-    height: 220,
-    borderRadius: 12,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    backgroundColor: '#F1F5F9',
-  },
-
-  map: {
-    width: '100%',
-    height: '100%',
   },
 
   mapButton: {

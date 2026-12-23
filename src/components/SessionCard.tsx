@@ -7,19 +7,23 @@ import {
 } from 'react-native';
 
 import { Ionicons } from '@expo/vector-icons';
+
 import type { TutoringSession } from '../types/tutoring';
 
 interface Props {
   session: TutoringSession;
   booked?: boolean;
+  conflict?: boolean;
   onPress?: () => void;
 }
 
 export default function SessionCard({
   session,
   booked = false,
+  conflict = false,
   onPress,
 }: Props) {
+
   return (
     <Pressable
       onPress={onPress}
@@ -30,6 +34,7 @@ export default function SessionCard({
       ]}
     >
       <View style={styles.header}>
+
         <View
           style={[
             styles.subjectIcon,
@@ -42,6 +47,7 @@ export default function SessionCard({
         </View>
 
         <View style={styles.headerContent}>
+
           <Text style={styles.subject}>
             {session.subject}
           </Text>
@@ -51,10 +57,16 @@ export default function SessionCard({
           </Text>
 
           <View style={styles.badgesRow}>
+
+            {/* CATEGORY BADGE */}
+
             <View
               style={[
                 styles.badge,
-                { backgroundColor: session.color + '18' },
+                {
+                  backgroundColor:
+                    session.color + '18',
+                },
               ]}
             >
               <Text
@@ -66,6 +78,8 @@ export default function SessionCard({
                 {session.category}
               </Text>
             </View>
+
+            {/* BOOKED BADGE */}
 
             {booked && (
               <View style={styles.bookedBadge}>
@@ -80,6 +94,23 @@ export default function SessionCard({
                 </Text>
               </View>
             )}
+
+            {/* SCHEDULE CONFLICT BADGE */}
+
+            {!booked && conflict && (
+              <View style={styles.conflictBadge}>
+                <Ionicons
+                  name="alert-circle-outline"
+                  size={14}
+                  color="#B91C1C"
+                />
+
+                <Text style={styles.conflictText}>
+                  Conflict
+                </Text>
+              </View>
+            )}
+
           </View>
         </View>
       </View>
@@ -94,6 +125,8 @@ export default function SessionCard({
 
       <View style={styles.divider} />
 
+      {/* SESSION SCHEDULE */}
+
       <View style={styles.infoRow}>
         <Ionicons
           name="time-outline"
@@ -106,6 +139,8 @@ export default function SessionCard({
         </Text>
       </View>
 
+      {/* SESSION LOCATION */}
+
       <View style={styles.infoRow}>
         <Ionicons
           name="location-outline"
@@ -117,6 +152,8 @@ export default function SessionCard({
           {session.room}
         </Text>
       </View>
+
+      {/* AVAILABLE SEATS */}
 
       <View style={styles.footer}>
         <View style={styles.infoRow}>
@@ -154,6 +191,7 @@ export default function SessionCard({
 }
 
 const styles = StyleSheet.create({
+
   card: {
     backgroundColor: '#FFFFFF',
     borderRadius: 14,
@@ -263,6 +301,22 @@ const styles = StyleSheet.create({
     color: '#15803D',
   },
 
+  conflictBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#FEE2E2',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 20,
+  },
+
+  conflictText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#B91C1C',
+  },
+
   description: {
     fontSize: 13,
     lineHeight: 20,
@@ -305,4 +359,5 @@ const styles = StyleSheet.create({
   fullText: {
     color: '#DC2626',
   },
+
 });

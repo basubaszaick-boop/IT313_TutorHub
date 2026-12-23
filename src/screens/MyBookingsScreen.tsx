@@ -27,8 +27,7 @@ import {
 import {
   scheduleSessionReminder,
   cancelSessionReminder,
-  getNextSessionDate,
-  REMINDER_MINUTES,
+  REMINDER_SECONDS,
 } from '../services/notificationService';
 
 import {
@@ -190,6 +189,8 @@ export default function MyBookingsScreen() {
     });
   };
 
+  // REMINDER HANDLER
+
   const handleReminder = async (
     booking: BookingWithSession
   ) => {
@@ -227,20 +228,15 @@ export default function MyBookingsScreen() {
           'Your session reminder has been cancelled.'
         );
       } else {
-        const sessionDate = getNextSessionDate(
-          booking.session
-        );
-
-        const reminderDate = new Date(
-          sessionDate.getTime() -
-            REMINDER_MINUTES * 60 * 1000
-        );
-
         const notificationId =
           await scheduleSessionReminder(
             booking.session,
             booking.id
           );
+
+        const reminderDate = new Date(
+          Date.now() + REMINDER_SECONDS * 1000
+        );
 
         const record: ReminderRecord = {
           bookingId: booking.id,
@@ -269,7 +265,7 @@ export default function MyBookingsScreen() {
 
         Alert.alert(
           'Reminder Set',
-          `You will be reminded ${REMINDER_MINUTES} minutes before your ${booking.session.subject} session.`
+          `You will receive a notification in ${REMINDER_SECONDS} seconds.`
         );
       }
     } catch (error) {
@@ -284,6 +280,8 @@ export default function MyBookingsScreen() {
       actionLock.current = false;
     }
   };
+
+  // CHECK-IN HANDLER
 
   const handleCheckIn = async (
     booking: BookingWithSession
@@ -362,6 +360,8 @@ export default function MyBookingsScreen() {
     }
   };
 
+  // CANCEL BOOKING HANDLER
+
   const handleCancelBooking = (
     booking: BookingWithSession
   ) => {
@@ -430,6 +430,8 @@ export default function MyBookingsScreen() {
     );
   };
 
+  // RENDER BOOKING CARD
+
   const renderBooking = ({
     item,
   }: {
@@ -449,6 +451,7 @@ export default function MyBookingsScreen() {
 
     return (
       <View style={styles.bookingCard}>
+
         <View style={styles.cardHeader}>
           <View
             style={[
@@ -477,6 +480,8 @@ export default function MyBookingsScreen() {
 
         <View style={styles.divider} />
 
+        {/* SCHEDULE */}
+
         <View style={styles.infoRow}>
           <Ionicons
             name="calendar-outline"
@@ -492,6 +497,8 @@ export default function MyBookingsScreen() {
           </Text>
         </View>
 
+        {/* LOCATION */}
+
         <View style={styles.infoRow}>
           <Ionicons
             name="location-outline"
@@ -503,6 +510,8 @@ export default function MyBookingsScreen() {
             {item.session.room}
           </Text>
         </View>
+
+        {/* STUDENT ID */}
 
         <View style={styles.infoRow}>
           <Ionicons
@@ -516,6 +525,8 @@ export default function MyBookingsScreen() {
           </Text>
         </View>
 
+        {/* REQUESTED TOPIC */}
+
         <View style={styles.topicContainer}>
           <Text style={styles.topicLabel}>
             Requested Topic
@@ -525,6 +536,8 @@ export default function MyBookingsScreen() {
             {item.topic}
           </Text>
         </View>
+
+        {/* BOOKING STATUS */}
 
         <View style={styles.statusRow}>
           <View style={styles.bookedBadge}>
@@ -665,8 +678,8 @@ export default function MyBookingsScreen() {
 
             {hasReminder && (
               <Text style={styles.reminderHint}>
-                Reminder set {REMINDER_MINUTES}{' '}
-                minutes before the session.
+                Reminder scheduled after {REMINDER_SECONDS}{' '}
+                seconds.
                 Tap again to cancel.
               </Text>
             )}
@@ -709,6 +722,8 @@ export default function MyBookingsScreen() {
           </>
         )}
 
+        {/* COMPLETED NOTICE */}
+
         {item.checked_in && (
           <View style={styles.completedNotice}>
             <Ionicons
@@ -750,6 +765,8 @@ export default function MyBookingsScreen() {
           Manage your tutoring sessions
         </Text>
       </View>
+
+      {/* LOADING STATE */}
 
       {isPending ? (
         <View style={styles.center}>
@@ -858,6 +875,7 @@ export default function MyBookingsScreen() {
 }
 
 const styles = StyleSheet.create({
+
   container: {
     flex: 1,
     backgroundColor: '#F8FAFC',
@@ -1189,4 +1207,5 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     marginBottom: 12,
   },
+
 });

@@ -24,6 +24,7 @@ import { useBookings } from '../hooks/useBookings';
 import { useFilterStore } from '../store/useFilterStore';
 
 import { filterSessions } from '../utils/filterSessions';
+import { hasScheduleConflict } from '../utils/scheduleConflict';
 
 import type { CategoryFilter } from '../types/tutoring';
 import type { SessionsStackParamList } from '../navigation/types';
@@ -45,7 +46,6 @@ const categories: CategoryFilter[] = [
 export default function SessionsScreen({
   navigation,
 }: Props) {
-  // Persistent Zustand filter state
 
   const search = useFilterStore(
     (state) => state.search
@@ -67,8 +67,6 @@ export default function SessionsScreen({
     (state) => state.resetFilters
   );
 
-  // Supabase sessions
-
   const {
     data: sessions = [],
     isPending,
@@ -78,8 +76,6 @@ export default function SessionsScreen({
     refetch,
   } = useSessions();
 
-  // Student bookings
-
   const {
     data: bookings = [],
     isPending: isBookingsPending,
@@ -88,7 +84,7 @@ export default function SessionsScreen({
     refetch: refetchBookings,
   } = useBookings();
 
-  // Memoized booked session IDs
+  // Identify booked sessions
 
   const bookedSessionIds = useMemo(
     () =>
@@ -100,7 +96,30 @@ export default function SessionsScreen({
     [bookings]
   );
 
-  // Memoized search and category filtering
+  // Identify sessions with overlapping schedules
+
+  const conflictingSessionIds = useMemo(
+    () =>
+      new Set(
+        sessions
+          .filter(
+            (session) =>
+              !bookedSessionIds.has(session.id) &&
+              bookings.some(
+                (booking) =>
+                  booking.session &&
+                  hasScheduleConflict(
+                    session,
+                    booking.session
+                  )
+              )
+          )
+          .map((session) => session.id)
+      ),
+    [sessions, bookings, bookedSessionIds]
+  );
+
+  // Search and category filtering
 
   const filteredSessions = useMemo(
     () =>
@@ -221,8 +240,6 @@ export default function SessionsScreen({
           </Text>
         </View>
       ) : isError && sessions.length === 0 ? (
-        /* ERROR STATE */
-
         <View style={styles.centerContainer}>
           <Ionicons
             name="cloud-offline-outline"
@@ -336,6 +353,9 @@ export default function SessionsScreen({
                 booked={bookedSessionIds.has(
                   item.id
                 )}
+                conflict={conflictingSessionIds.has(
+                  item.id
+                )}
                 onPress={() =>
                   navigation.navigate(
                     'SessionDetails',
@@ -380,6 +400,7 @@ export default function SessionsScreen({
 }
 
 const styles = StyleSheet.create({
+
   container: {
     flex: 1,
     backgroundColor: '#F8FAFC',
@@ -557,4 +578,5 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
   },
+
 });

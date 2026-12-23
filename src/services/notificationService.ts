@@ -2,7 +2,7 @@ import * as Notifications from 'expo-notifications';
 
 import type { TutoringSession } from '../types/tutoring';
 
-export const REMINDER_MINUTES = 30;
+export const REMINDER_SECONDS = 10;
 
 const dayNumbers: Record<string, number> = {
   Sun: 0,
@@ -98,27 +98,14 @@ export async function scheduleSessionReminder(
     );
   }
 
-  const now = new Date();
-
-  const sessionDate =
-    getNextSessionDate(session, now);
-
-  const reminderDate = new Date(
-    sessionDate.getTime() -
-      REMINDER_MINUTES * 60 * 1000
-  );
-
-  if (reminderDate <= now) {
-    throw new Error(
-      `This session starts in ${REMINDER_MINUTES} minutes or less. It is too late to schedule a reminder.`
-    );
-  }
-
   return Notifications.scheduleNotificationAsync({
     content: {
       title: 'Upcoming Tutoring Session',
-      body: `Your ${session.subject} session starts in ${REMINDER_MINUTES} minutes at ${session.room}.`,
+
+      body: `Reminder: Your ${session.subject} tutoring session is scheduled on ${session.day}, ${session.start_time} at ${session.room}.`,
+
       sound: 'default',
+
       data: {
         bookingId,
         sessionId: session.id,
@@ -127,8 +114,11 @@ export async function scheduleSessionReminder(
 
     trigger: {
       type:
-        Notifications.SchedulableTriggerInputTypes.DATE,
-      date: reminderDate,
+        Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
+
+      seconds: REMINDER_SECONDS,
+
+      repeats: false,
     },
   });
 }
@@ -162,7 +152,9 @@ export async function scheduleTestNotification():
     trigger: {
       type:
         Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
-      seconds: 5,
+
+      seconds: REMINDER_SECONDS,
+
       repeats: false,
     },
   });
